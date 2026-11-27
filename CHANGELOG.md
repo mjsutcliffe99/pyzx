@@ -14,6 +14,13 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ### Added
 - `PauliExponential` circuit gate for Pauli rotations on specified qubits. (by @pmitos)
+- Simulation of diagrams with Boolean parameters (arXiv:2403.06777): `simulation.simulate` on a parameterised diagram returns the list of term scalars, whose sum is the amplitude as a function of the parameters, and BSS and MAGIC_CAT decompose symbolic T-like phases such as `a + 1/4`. (by @mjsutcliffe99)
+- `Scalar.phasepairs` and `Scalar.add_phase_pair`: a product of two symbolic phases, e.g. from a spider pair or a pivot, is kept un-expanded as the factor `exp(iπ·c·r(p1)·r(p2))`, with each factor reduced into [0, 2) only once values are substituted (the paper's pi-pair and half-pi subterms). Products that fold into the phase exactly without growing it (both factors concrete, an integer multiplier, or a factor with one variable) still do. (by @mjsutcliffe99)
+- `utils.phase_is_t_like`, `utils.phase_is_proper_clifford` and `utils.scale_phase` for symbolic Boolean phases. (by @mjsutcliffe99)
+
+### Changed
+- In diagrams without inputs or outputs, local complementation and pivoting now also apply to symbolic Boolean phases that are always ±π/2 (e.g. `a + 1/2`) or Pauli (e.g. `c + 1`), so parameterised scalar diagrams reduce fully. Open diagrams are unaffected, so symbolic measurement outcomes stay visible. (by @mjsutcliffe99)
+- The cat decompositions only accept the graph-like form they implement (a Z spider with Z-spider neighbours on Hadamard edges); `check_catn` used to also accept opposite-colour neighbours on plain edges. (by @mjsutcliffe99)
 
 ### Fixed
 - `Circuit.adjoint` now adjoints the inner gate of a `ConditionalGate`, so `if(c==1) s q[0];` becomes `if(c==1) sdg q[0];`. (by @anubhavlal07)
@@ -24,6 +31,11 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `generate.phase_poly_from_gadgets` no longer raises `TypeError` for numpy integer parities, and caps `n_gadgets` at the number of available parities instead of raising `ValueError` (#589). (by @0xrichardlu)
 - `FSim.to_adjoint` now raises `NotImplementedError` instead of returning the gate unchanged, so `Circuit.adjoint` and `Circuit.verify_equality` no longer silently give wrong results for circuits containing `FSim` (#587). (by @0xrichardlu)
 - `teleport_reduce` no longer changes the semantics of circuits with non-Clifford phases that are not multiples of pi/4 (e.g. pi/8): when a phantom non-Clifford phase was re-fused, `Simplifier.fuse_phases` lost its sign (#586). (by @0xrichardlu)
+- Scalars of rewrites on symbolic Boolean phases were wrong whenever a phase's value left [0, 2) (e.g. `c + 1` at `c = 1`) and was multiplied by a fractional phase: the spider-pair scalar, local complementation, pushing a Pauli and merging phase gadgets. They now use phase pairs, or reduce the phase exactly first. (by @mjsutcliffe99)
+- MAGIC_CAT gave wrong amplitudes for diagrams not in graph-like form (e.g. an unreduced circuit), because a Z spider with X-spider neighbours was decomposed as a cat state. (by @mjsutcliffe99)
+- The cat3 to cat6 decompositions were wrong when the centre spider has phase π. (by @mjsutcliffe99)
+- MAGIC_CAT no longer recurses forever when its magic5/magic2 fallback finds no T-spider it recognises; it now detects symbolic T-like phases, and raises an error if none remain. (by @mjsutcliffe99)
+- A `Poly` whose terms have cancelled is now falsy, so it is treated as phase 0 (e.g. by the copy rule, which added a wrong phase). A sum-of-phases term whose phase cancels is now merged with the existing phase-0 term, which also fixes its JSON round trip. (by @mjsutcliffe99)
 
 ## [0.10.8] - 2026-11-01
 
