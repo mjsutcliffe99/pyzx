@@ -8,26 +8,22 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `to_graph_like` no longer drops a Hadamard on a wire that connects an input directly to an output. It replaced such an edge with a chain equal to the identity regardless of the edge type, so a qubit that reduced to a single `H` (e.g. after `full_reduce`) lost it, and the extracted circuit and `GeneticOptimizer` results were wrong. (by @0xrichardlu)
+- `tensorfy` with a rank-width strategy no longer raises an `OverflowError` or returns 0 when the diagram's scalar or the contracted tensor is outside the float range but their product is not, as can happen for large closed diagrams. The contraction now keeps the power of two in a separate integer, and the scalar is converted the same way, so they are only combined at the end. `preserve_scalar=False` no longer evaluates the scalar at all (#575) (by @gauthamkanagaraj).
+
 ### Added
 - `PauliExponential` circuit gate for Pauli rotations on specified qubits. (by @pmitos)
-- Simulation of diagrams with Boolean parameters (arXiv:2403.06777): `simulation.simulate` on a parameterised diagram returns the list of term scalars, whose sum is the amplitude as a function of the parameters, and BSS and MAGIC_CAT decompose symbolic T-like phases such as `a + 1/4`. (by @mjsutcliffe99)
-- `Scalar.phasepairs` and `Scalar.add_phase_pair`: a product of two symbolic phases, e.g. from a spider pair or a pivot, is kept un-expanded as the factor `exp(iπ·c·r(p1)·r(p2))`, with each factor reduced into [0, 2) only once values are substituted (the paper's pi-pair and half-pi subterms). Products that fold into the phase exactly without growing it (both factors concrete, an integer multiplier, or a factor with one variable) still do. (by @mjsutcliffe99)
-- `utils.phase_is_t_like`, `utils.phase_is_proper_clifford` and `utils.scale_phase` for symbolic Boolean phases. (by @mjsutcliffe99)
-
-### Changed
-- In diagrams without inputs or outputs, local complementation and pivoting now also apply to symbolic Boolean phases that are always ±π/2 (e.g. `a + 1/2`) or Pauli (e.g. `c + 1`), so parameterised scalar diagrams reduce fully. Open diagrams are unaffected, so symbolic measurement outcomes stay visible. (by @mjsutcliffe99)
-- The cat decompositions only accept the graph-like form they implement (a Z spider with Z-spider neighbours on Hadamard edges); `check_catn` used to also accept opposite-colour neighbours on plain edges. (by @mjsutcliffe99)
 
 ### Fixed
 - `Circuit.adjoint` now adjoints the inner gate of a `ConditionalGate`, so `if(c==1) s q[0];` becomes `if(c==1) sdg q[0];`. (by @anubhavlal07)
 - Corrected scalar evaluation for opposite non-Clifford spider phases by converting pi units to radians in `Scalar.add_spider_pair`.
 - `graph_to_circuit` and `parse_quipper_block` now add `XCX` gates correctly instead of raising `KeyError: 'CX'`, and `"CX"` is registered as an alias for `CNOT` in `gate_types` and exported in `pyzx.circuit`.
 - `Circuit.from_qasm` now reads phases written with the OpenQASM 3 `π` constant, such as `rz(π/4)`, as multiples of π instead of dividing them by π a second time. (by @anubhavlal07)
-- Scalars of rewrites on symbolic Boolean phases were wrong whenever a phase's value left [0, 2) (e.g. `c + 1` at `c = 1`) and was multiplied by a fractional phase: the spider-pair scalar, local complementation, pushing a Pauli and merging phase gadgets. They now use phase pairs, or reduce the phase exactly first. (by @mjsutcliffe99)
-- MAGIC_CAT gave wrong amplitudes for diagrams not in graph-like form (e.g. an unreduced circuit), because a Z spider with X-spider neighbours was decomposed as a cat state. (by @mjsutcliffe99)
-- The cat3 to cat6 decompositions were wrong when the centre spider has phase π. (by @mjsutcliffe99)
-- MAGIC_CAT no longer recurses forever when its magic5/magic2 fallback finds no T-spider it recognises; it now detects symbolic T-like phases, and raises an error if none remain. (by @mjsutcliffe99)
-- A `Poly` whose terms have cancelled is now falsy, so it is treated as phase 0 (e.g. by the copy rule, which added a wrong phase). A sum-of-phases term whose phase cancels is now merged with the existing phase-0 term, which also fixes its JSON round trip. (by @mjsutcliffe99)
+- The graph-like matchers `check_lcomp`, `check_pivot`, `check_pivot_boundary`, and `check_pivot_gadget` now properly check that the neighbourhoods of the selected vertices are graph-like.
+- `generate.phase_poly_from_gadgets` no longer raises `TypeError` for numpy integer parities, and caps `n_gadgets` at the number of available parities instead of raising `ValueError` (#589). (by @0xrichardlu)
+- `FSim.to_adjoint` now raises `NotImplementedError` instead of returning the gate unchanged, so `Circuit.adjoint` and `Circuit.verify_equality` no longer silently give wrong results for circuits containing `FSim` (#587). (by @0xrichardlu)
+- `teleport_reduce` no longer changes the semantics of circuits with non-Clifford phases that are not multiples of pi/4 (e.g. pi/8): when a phantom non-Clifford phase was re-fused, `Simplifier.fuse_phases` lost its sign (#586). (by @0xrichardlu)
 
 ## [0.10.8] - 2026-11-01
 
@@ -47,6 +43,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `gflow(..., pauli=True)` issues a `DeprecationWarning`; use `pauli_flow(...)` instead. The alias remains supported. (by @pmitos)
 
 ### Fixed
+- `RZZ` and `PhaseGadget` now print correct string representations instead of misleading `ParityPhase` strings, and `PhaseGadget.name` is now `'PhaseGadget'`.
 - `Circuit.to_basic_gates` now properly decomposes `PhaseGadget` and `ParityPhase(as_gadget=True)` into basic CNOT and ZPhase gates, while `Circuit.to_graph` preserves phase gadgets as native ZX-diagram gadgets.
 - `ParityPhase.to_graph` now adds the missing scalar correction factor $\sqrt{2}^{k-1}$ when `as_gadget=True` (and for `PhaseGadget`), ensuring that diagrams representing phase gadgets have the correct global scalar and unitary matrix semantics under `to_matrix()` and `compare_tensors(..., preserve_scalar=True)`.
 - `basic_optimization`, and with it `full_optimize` and `phase_block_optimize`, applied an `XPhase` gate to the wrong qubit once it had rewritten a CNOT pair into a SWAP, returning a circuit that is not equivalent to the input (e.g. `CNOT(1,0)`, `CNOT(0,1)`, `XPhase(1, 1/2)`). The gates it passes back to `parse_gate` for an `XPhase` now use the unmapped qubit. (by @Shakhtar-Sankur)
